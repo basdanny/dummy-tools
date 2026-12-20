@@ -1,11 +1,72 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 
 namespace PDFMerge;
 
-public class FileItem
+public class FileItem : INotifyPropertyChanged
 {
+    private bool _useCustomPages;
+    private string _pageRange = "";
+    private string? _readError;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public bool IsPdf => FilePath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+    public int PageCount { get; private set; }
+    public bool CanSelectPages => IsPdf && PageCount > 0;
+    public string? PageError { get; private set; }
+    internal PageSelection? Selection { get; private set; }
+    public int SelectedCount => UseCustomPages ? Selection?.Count ?? 0 : PageCount;
+    public string PageSummary => PageCount == 0
+        ? _readError == null ? "Reading pages..." : ""
+        : $"{SelectedCount} of {PageCount} selected";
+
+    public bool UseAllPages
+    {
+        get => !UseCustomPages;
+        set => UseCustomPages = !value;
+    }
+
+    public bool UseCustomPages
+    {
+        get => _useCustomPages;
+        set
+        {
+            if (_useCustomPages == value) return;
+            _useCustomPages = value;
+            UpdateSelection();
+        }
+    }
+
+    public string PageRange
+    {
+        get => _pageRange;
+        set
+        {
+            if (_pageRange == value) return;
+            _pageRange = value;
+            UpdateSelection();
+        }
+    }
+
+    internal void SetPageCount(int count, string? error = null)
+    {
+        PageCount = count;
+        _readError = error;
+        UpdateSelection();
+    }
+
+    private void UpdateSelection()
+    {
+        var error = _readError;
+        Selection = CanSelectPages && UseCustomPages
+            ? PageSelection.Parse(PageRange, PageCount, out error)
+            : null;
+        PageError = error;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
+    }
+
     public string FilePath { get; set; }
     public string FileName { get; set; }
     public string FileType { get; set; }
@@ -15,6 +76,7 @@ public class FileItem
     public FileItem(string filePath)
     {
         FilePath = filePath;
+        PageCount = IsPdf ? 0 : 1;
         var fileInfo = new FileInfo(filePath);
         FileName = fileInfo.Name;
         FileSize = fileInfo.Length;

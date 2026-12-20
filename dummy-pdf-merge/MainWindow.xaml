@@ -4,8 +4,30 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="PDF Merge" Height="600" Width="800"
+        Title="PDF Merge" Height="600" Width="800" MinWidth="580"
         Background="#F5F5F5" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="ShowWhenTrue"/>
+        <Style x:Key="PageMode" TargetType="RadioButton">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Box" Background="White" BorderBrush="#BDC3C7" BorderThickness="1" Padding="12,6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="#166FAA"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="#2C3E50"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
     <DockPanel>
         <!-- Status Bar -->
         <Border DockPanel.Dock="Bottom" Background="#ECF0F1" Height="40" Padding="20" BorderThickness="0,1,0,0" BorderBrush="#BDC3C7">
@@ -53,11 +75,16 @@
 
                     <!-- File List -->
                     <ListBox Name="FileListBox" Grid.Row="0" Grid.RowSpan="3" Background="Transparent" 
-                            BorderThickness="0" AllowDrop="True" SelectionMode="Single" Visibility="Collapsed">
+                            BorderThickness="0" AllowDrop="True" SelectionMode="Single" Visibility="Collapsed"
+                            HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border Background="White" BorderBrush="#BDC3C7" BorderThickness="0,0,0,1" Padding="15" Margin="0,0,0,5">
                                     <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
@@ -67,7 +94,7 @@
                                         </Grid.ColumnDefinitions>
 
                                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding FileName}" FontWeight="Bold" Foreground="#2C3E50"/>
+                                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}" FontWeight="Bold" Foreground="#2C3E50"/>
                                             <TextBlock Text="{Binding FileType}" FontSize="11" Foreground="#7F8C8D" Margin="0,3,0,0"/>
                                         </StackPanel>
 
@@ -82,6 +109,37 @@
                                                 Cursor="Hand" BorderThickness="0" FontSize="14"/>
                                         <TextBlock Grid.Column="4" Text="{Binding SizeDisplay}" Foreground="#7F8C8D" 
                                                    VerticalAlignment="Center" Margin="15,0,0,0" FontSize="11"/>
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="5" Margin="0,12,0,0"
+                                                    Visibility="{Binding IsPdf, Converter={StaticResource ShowWhenTrue}}">
+                                            <DockPanel LastChildFill="True">
+                                                <TextBlock Text="{Binding PageSummary}" DockPanel.Dock="Right" Margin="12,0,0,0"
+                                                           VerticalAlignment="Center" Foreground="#176445" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Pages" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="#2C3E50"/>
+                                                <StackPanel Orientation="Horizontal" Visibility="{Binding CanSelectPages, Converter={StaticResource ShowWhenTrue}}">
+                                                    <RadioButton Content="All" Style="{StaticResource PageMode}" IsChecked="{Binding UseAllPages}"/>
+                                                    <RadioButton Content="Custom" Style="{StaticResource PageMode}" IsChecked="{Binding UseCustomPages}"/>
+                                                </StackPanel>
+                                                <TextBox Text="{Binding PageRange, UpdateSourceTrigger=PropertyChanged}"
+                                                         AutomationProperties.Name="{Binding FileName, StringFormat='Pages for {0}'}"
+                                                         Visibility="{Binding UseCustomPages, Converter={StaticResource ShowWhenTrue}}"
+                                                         VerticalContentAlignment="Center" Padding="6,3" Margin="10,0,0,0"/>
+                                            </DockPanel>
+                                            <TextBlock Text="Enter pages or ranges separated by commas, e.g. 2-4, 7, 9-10."
+                                                       Visibility="{Binding UseCustomPages, Converter={StaticResource ShowWhenTrue}}"
+                                                       Margin="0,5,0,0" TextWrapping="Wrap" Foreground="#526879"/>
+                                            <TextBlock Text="{Binding PageError}" Foreground="#B22D23" TextWrapping="Wrap"
+                                                       AutomationProperties.LiveSetting="Polite">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding PageError}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -91,6 +149,8 @@
             </Border>
 
             <!-- Merge Button -->
+            <TextBlock Grid.Row="2" Name="OutputText" VerticalAlignment="Center" Foreground="#2C3E50"
+                       FontWeight="SemiBold" FontSize="14" AutomationProperties.LiveSetting="Polite"/>
             <Button Grid.Row="2" Name="MergeButton" Content="Merge and Create PDF" Click="MergeButton_Click" 
                     Background="#27AE60" Foreground="White" Padding="20,15" FontSize="14" 
                     Cursor="Hand" BorderThickness="1" BorderBrush="#27AE60" HorizontalAlignment="Right"

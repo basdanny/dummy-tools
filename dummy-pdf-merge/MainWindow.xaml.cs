@@ -41,14 +41,14 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void DropZone_Drop(object sender, DragEventArgs e)
+    private async void DropZone_Drop(object sender, DragEventArgs e)
     {
         try
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
                 var files = (string[])e.Data.GetData(DataFormats.FileDrop);
-                AddFiles(files);
+                await AddFilesAsync(files);
             }
         }
         catch (Exception ex)
@@ -57,7 +57,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BrowseButton_Click(object sender, RoutedEventArgs e)
+    private async void BrowseButton_Click(object sender, RoutedEventArgs e)
     {
         var openFileDialog = new OpenFileDialog
         {
@@ -70,11 +70,11 @@ public partial class MainWindow : Window
 
         if (openFileDialog.ShowDialog() == true)
         {
-            AddFiles(openFileDialog.FileNames);
+            await AddFilesAsync(openFileDialog.FileNames);
         }
     }
 
-    private void AddFiles(string[] filePaths)
+    private async Task AddFilesAsync(string[] filePaths)
     {
         var validFiles = filePaths
             .Where(fp => FileItem.IsValidFile(fp) && File.Exists(fp))
@@ -90,10 +90,29 @@ public partial class MainWindow : Window
 
         foreach (var file in validFiles)
         {
+            file.PropertyChanged += (_, _) => UpdateUI();
             _files.Add(file);
         }
 
         UpdateUI();
+        foreach (var file in validFiles.Where(file => file.IsPdf))
+        {
+            if (!_files.Contains(file)) continue;
+            int count;
+            try
+            {
+                count = await Task.Run(() => PdfMerger.ReadPageCount(file.FilePath));
+            }
+            catch (Exception ex)
+            {
+                if (_files.Contains(file))
+                    file.SetPageCount(0, $"Cannot read PDF: {ex.Message}");
+                continue;
+            }
+
+            if (_files.Contains(file))
+                file.SetPageCount(count);
+        }
     }
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
@@ -152,9 +171,9 @@ public partial class MainWindow : Window
 
     private async void MergeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_files.Count == 0)
+        if (!CanMerge)
         {
-            ShowWarning("Please add files before merging.");
+            ShowWarning("Add files and check the selected pages before merging.");
             return;
         }
 
@@ -183,7 +202,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError($"Error merging PDF: {ex}");
+            ShowError($"Error merging PDF: {ex.Message}");
         }
         finally
         {
@@ -201,21 +220,17 @@ public partial class MainWindow : Window
         });
     }
 
+    private bool CanMerge => _files.Count > 0 && _files.All(file => file.SelectedCount > 0 && file.PageError == null);
+
     private void UpdateUI()
     {
-        if (_files.Count == 0)
-        {
-            EmptyStatePanel.Visibility = Visibility.Visible;
-            FileListBox.Visibility = Visibility.Collapsed;
-            MergeButton.IsEnabled = false;
-        }
-        else
-        {
-            EmptyStatePanel.Visibility = Visibility.Collapsed;
-            FileListBox.Visibility = Visibility.Visible;
-            MergeButton.IsEnabled = true;
-        }
-
+        bool empty = _files.Count == 0;
+        EmptyStatePanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        FileListBox.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        var ready = CanMerge;
+        MergeButton.IsEnabled = ready && FileListBox.IsEnabled;
+        var total = _files.Sum(file => (long)file.SelectedCount);
+        OutputText.Text = ready ? $"Output: {total} {(total == 1 ? "page" : "pages")}" : "";
         StatusTextBlock.Text = _files.Count == 0 ? "Ready" : $"{_files.Count} file(s) added";
     }
 
@@ -232,9 +247,9 @@ public partial class MainWindow : Window
     {
         BrowseButton.IsEnabled = true;
         ClearButton.IsEnabled = true;
-        MergeButton.IsEnabled = _files.Count > 0;
         FileListBox.IsEnabled = true;
         DropZone.AllowDrop = true;
+        UpdateUI();
     }
 
     private void ShowWarning(string message)
